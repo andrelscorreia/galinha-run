@@ -432,6 +432,11 @@
       .controls-grid { grid-template-columns: 1fr; }
       .controls-hint { display: none; }
     }
+
+    body.is-preview .hud-layer,
+    body.is-preview .overlay {
+      display: none !important;
+    }
   </style>
 </head>
 <body>
@@ -1701,7 +1706,10 @@
         });
       }
 
-      let gameState = 'TITLE_MENU'; // TITLE_MENU | PLAYING | PAUSED | GAME_OVER_ANIM | GAME_OVER | VICTORY
+      const previewParam = new URLSearchParams(window.location.search).get('preview');
+      const isPreviewMode = previewParam === '1' || previewParam === 'true';
+
+      let gameState = 'TITLE_MENU'; // TITLE_MENU | PREVIEW_DEMO | PLAYING | PAUSED | GAME_OVER_ANIM | GAME_OVER | VICTORY
       let camMode = 'back'; // 'back' | '45' | 'side'
       try {
         const savedCam = localStorage.getItem('galinha3d_cam_mode');
@@ -1873,7 +1881,7 @@
 
       // Tombo / pancada cômica DENTRO da pista -> NÃO tira vida!
       function triggerKnockTumble(reasonTitle, subText, knockX, knockY, knockZ, color = '#facc15') {
-        if (gameState !== 'PLAYING') return;
+        if (gameState !== 'PLAYING' && gameState !== 'PREVIEW_DEMO') return;
         if (player.tumbleTimer > 0 || player.invulnTimer > 0) return;
 
         feathersLost += 12;
@@ -1896,13 +1904,15 @@
           z: (Math.random() > 0.5 ? 1 : -1) * 11,
         };
 
-        updateHUD();
-        showCallout(reasonTitle, subText, color, 1.35);
+        if (gameState === 'PLAYING') {
+          updateHUD();
+          showCallout(reasonTitle, subText, color, 1.35);
+        }
       }
 
       // Esmagamento por prensa -> vira panqueca sem perder vida!
       function triggerSquish() {
-        if (gameState !== 'PLAYING' || player.squishTimer > 0) return;
+        if ((gameState !== 'PLAYING' && gameState !== 'PREVIEW_DEMO') || player.squishTimer > 0) return;
         player.squishTimer = 1.75;
         player.shockTimer = 1.65;
         player.diveTimer = 0;
@@ -1911,13 +1921,15 @@
         SFX.squish();
         SFX.cluck();
         vibratePhone([90, 40, 90]);
-        updateHUD();
-        showCallout('ESMAGADA!', 'Virou panqueca (sem perder vida)', '#facc15', 1.4);
+        if (gameState === 'PLAYING') {
+          updateHUD();
+          showCallout('ESMAGADA!', 'Virou panqueca (sem perder vida)', '#facc15', 1.4);
+        }
       }
 
       // Tiro de tinta colorida -> pinta a galinha sem perder vida!
       function triggerPaintHit(paintCol, knockVx) {
-        if (gameState !== 'PLAYING') return;
+        if (gameState !== 'PLAYING' && gameState !== 'PREVIEW_DEMO') return;
         player.paintColor = paintCol;
         player.paintTimer = 4.2;
         player.shockTimer = 1.15;
@@ -1928,8 +1940,10 @@
         spawnFeathers(player, 10, paintCol);
         SFX.paint();
         vibratePhone(50);
-        updateHUD();
-        showCallout('SPLASH DE TINTA!', 'Galinha pintada (sem perder vida)', paintCol, 1.25);
+        if (gameState === 'PLAYING') {
+          updateHUD();
+          showCallout('SPLASH DE TINTA!', 'Galinha pintada (sem perder vida)', paintCol, 1.25);
+        }
       }
 
       // Queda para FORA DA PISTA -> ÚNICA coisa que retira vida!
@@ -2576,7 +2590,7 @@
               b.laneTimer = 1.0 + Math.random() * 1.6;
               // Às vezes mira perto do jogador para tentar dar um chute!
               const nearZ = Math.abs(b.z - player.z) < 8;
-              if (gameState === 'PLAYING' && nearZ && Math.random() < 0.48) {
+              if ((gameState === 'PLAYING' || gameState === 'PREVIEW_DEMO') && nearZ && Math.random() < 0.48) {
                 b.laneTarget = player.x + (Math.random() - 0.5) * 1.1;
               } else {
                 b.laneTarget = (Math.random() - 0.5) * 6.4;
@@ -2595,7 +2609,7 @@
             }
 
             // Chute das galinhas rivais contra o jogador (às vezes acerta para derrubar!)
-            if (gameState === 'PLAYING' && b.kickCooldown <= 0 && b.squishTimer <= 0) {
+            if ((gameState === 'PLAYING' || gameState === 'PREVIEW_DEMO') && b.kickCooldown <= 0 && b.squishTimer <= 0) {
               const distP = Math.hypot(b.x - player.x, b.z - player.z);
               if (distP < 2.2 && Math.abs(b.y - player.y) < 1.6) {
                 b.kickAnim = 0.36;
@@ -2679,11 +2693,11 @@
             }
 
             // Se o bot cair na lama ou ficar muito para trás, acompanha a corrida perto do jogador!
-            if (b.y < -13.5 || (gameState === 'PLAYING' && b.z > player.z + 24)) {
+            if (b.y < -13.5 || ((gameState === 'PLAYING' || gameState === 'PREVIEW_DEMO') && b.z > player.z + 24)) {
               if (b.y < -13.5) spawnMudSplash(b, 8);
               b.x = (Math.random() - 0.5) * 5;
               b.y = player.cpY + 1.2;
-              b.z = gameState === 'PLAYING' ? Math.min(player.cpZ, player.z + 4) : player.cpZ + 2;
+              b.z = (gameState === 'PLAYING' || gameState === 'PREVIEW_DEMO') ? Math.min(player.cpZ, player.z + 4) : player.cpZ + 2;
               b.vx = b.vy = b.vz = 0;
             }
             if (b.z < FINISH_Z - 4) {
@@ -2741,31 +2755,47 @@
             player.vz *= 0.72;
           }
 
-          if (player.tumbleTimer <= 0 && gameState === 'PLAYING') {
+          if (player.tumbleTimer <= 0 && (gameState === 'PLAYING' || gameState === 'PREVIEW_DEMO')) {
             playerRig.bodyPivot.rotation.set(0, 0, 0);
             playerRig.bodyPivot.scale.set(1, 1, 1);
           }
 
           if (player.y < -12.8) {
             spawnMudSplash(player, 14);
-            if (gameState === 'PLAYING') {
+            if (gameState === 'PLAYING' || gameState === 'PREVIEW_DEMO') {
               respawnAtCheckpoint();
             }
           }
           return;
         }
 
-        // Entrada de movimento
+        // Entrada de movimento (ou piloto automático no modo ?preview=1)
         let ix = 0;
         let iz = 0;
-        if (keys.KeyA || keys.ArrowLeft) ix -= 1;
-        if (keys.KeyD || keys.ArrowRight) ix += 1;
-        if (keys.KeyW || keys.ArrowUp) iz -= 1;
-        if (keys.KeyS || keys.ArrowDown) iz += 1;
+        if (gameState === 'PREVIEW_DEMO') {
+          const weaveTarget = Math.sin(tSec * 1.15) * 2.3;
+          ix = Math.max(-0.8, Math.min(0.8, (weaveTarget - player.x) * 0.65));
+          iz = -0.92;
+          const aheadDemo = getGroundAt(player.x, player.z - 2.2, player.y);
+          if (player.grounded && (aheadDemo.y < -50 || aheadDemo.y > player.y + 0.25)) {
+            player.vy = 11.4;
+            player.grounded = false;
+            player.flapsLeft = 2;
+          } else if (!player.grounded && player.vy < -2 && player.flapsLeft > 0) {
+            player.flapsLeft--;
+            player.vy = 6.2;
+            spawnFeathers(player, 3);
+          }
+        } else {
+          if (keys.KeyA || keys.ArrowLeft) ix -= 1;
+          if (keys.KeyD || keys.ArrowRight) ix += 1;
+          if (keys.KeyW || keys.ArrowUp) iz -= 1;
+          if (keys.KeyS || keys.ArrowDown) iz += 1;
 
-        if (Math.abs(remote.dx) > 0.1 || Math.abs(remote.dz) > 0.1) {
-          ix = remote.dx;
-          iz = remote.dz;
+          if (Math.abs(remote.dx) > 0.1 || Math.abs(remote.dz) > 0.1) {
+            ix = remote.dx;
+            iz = remote.dz;
+          }
         }
 
         const mag = Math.hypot(ix, iz);
@@ -2774,7 +2804,7 @@
         // Em câmera lateral (De Lado), Direita avança na pista (-Z) e Cima/Baixo troca de faixa (-X/+X)
         let moveX = ix;
         let moveZ = iz;
-        if (camMode === 'side') {
+        if (camMode === 'side' && gameState !== 'PREVIEW_DEMO') {
           moveX = iz;
           moveZ = -ix;
         }
@@ -2911,7 +2941,12 @@
         // ÚNICO QUE RETIRA VIDA: Caiu fora da pista lá na lama embaixo!
         if (player.y < -12.5) {
           spawnMudSplash(player, 16);
-          triggerFallOffTrack();
+          if (gameState === 'PREVIEW_DEMO') {
+            respawnAtCheckpoint();
+            player.tumbleTimer = 0;
+          } else {
+            triggerFallOffTrack();
+          }
           return;
         }
 
@@ -2923,14 +2958,30 @@
             player.cpX = 0;
             player.cpY = cp.y + 0.2;
             player.cpZ = cp.z;
-            SFX.checkpoint();
-            showCallout('CHECKPOINT!', 'Posição salva na capoeira', '#4ade80', 1.2);
+            if (gameState === 'PLAYING') {
+              SFX.checkpoint();
+              showCallout('CHECKPOINT!', 'Posição salva na capoeira', '#4ade80', 1.2);
+            }
           }
         }
 
         // Linha de Chegada!
         if (player.z <= FINISH_Z && player.y >= 1.5) {
-          triggerVictory();
+          if (gameState === 'PREVIEW_DEMO') {
+            buildCourse();
+            createBots();
+            player.cpX = 0;
+            player.cpY = 0.1;
+            player.cpZ = 2;
+            player.x = 0;
+            player.y = 0.2;
+            player.z = 2;
+            player.vx = 0;
+            player.vy = 0;
+            player.vz = 0;
+          } else {
+            triggerVictory();
+          }
         }
       }
 
@@ -2958,14 +3009,14 @@
 
           camera.position.set(Math.sin(totalTime * 0.35) * 6.5, 4.8, 9.5);
           camera.lookAt(0, 1.4, -8);
-        } else if (gameState === 'PLAYING' || gameState === 'GAME_OVER_ANIM') {
+        } else if (gameState === 'PLAYING' || gameState === 'GAME_OVER_ANIM' || gameState === 'PREVIEW_DEMO') {
           if (gameState === 'PLAYING') {
             elapsed += dt;
             if (calloutTimer > 0) {
               calloutTimer -= dt;
               if (calloutTimer <= 0) calloutEl.classList.add('hidden');
             }
-          } else {
+          } else if (gameState === 'GAME_OVER_ANIM') {
             goAnimTimer -= dt;
             if (goAnimTimer <= 0) {
               triggerGameOver();
@@ -2974,7 +3025,7 @@
 
           stepPlayer(dt, totalTime);
           updateBots(dt, totalTime);
-          updateHUD();
+          if (gameState === 'PLAYING') updateHUD();
 
           playerRig.root.position.set(player.x, player.y, player.z);
           playerRig.root.rotation.y = player.yaw;
@@ -2995,7 +3046,7 @@
 
           updateChickenAnimation(playerRig, Math.hypot(player.vx, player.vz), player.grounded, player.tumbleTimer, player.diveTimer, player.squishTimer, 0, player.shockTimer, totalTime);
 
-          // Câmera segue suavemente conforme modo selecionado (Atrás, 45 Graus ou De Lado)
+          // Câmera segue suavemente conforme modo selecionado (ou ângulo cinematográfico no ?preview=1)
           let desiredCamX = player.x * 0.65;
           let desiredCamY = Math.max(2.5, player.y + 5.2);
           let desiredCamZ = player.z + 10.2;
@@ -3003,7 +3054,14 @@
           let desiredTgtY = player.y + 1.4;
           let desiredTgtZ = player.z - 4.5;
 
-          if (camMode === '45') {
+          if (gameState === 'PREVIEW_DEMO') {
+            desiredCamX = player.x * 0.5 + 8.4;
+            desiredCamY = Math.max(3.4, player.y + 6.4);
+            desiredCamZ = player.z + 8.2;
+            desiredTgtX = player.x * 0.6;
+            desiredTgtY = player.y + 1.1;
+            desiredTgtZ = player.z - 3.6;
+          } else if (camMode === '45') {
             desiredCamX = player.x * 0.55 + 9.2;
             desiredCamY = Math.max(3.6, player.y + 7.2);
             desiredCamZ = player.z + 8.6;
@@ -3038,7 +3096,17 @@
 
       buildCourse();
       createBots();
-      initPeer();
+      if (isPreviewMode) {
+        document.body.classList.add('is-preview');
+        muted = true;
+        hideAllOverlays();
+        gameState = 'PREVIEW_DEMO';
+        player.x = 0;
+        player.y = 0.2;
+        player.z = 2;
+      } else {
+        initPeer();
+      }
       animate();
     })();
   </script>
